@@ -26,7 +26,7 @@ AudioProcessorValueTreeState::ParameterLayout WickProcessor::createLayout()
 {
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
 
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "repeats", 1 }, "Repeats", StringArray { "2", "4", "8" }, 1));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "repeats", 1 }, "Repeats", StringArray { "1", "2", "3", "4", "8" }, 3));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "rate", 1 }, "Rate", StringArray { "1/32", "1/16", "1/8", "1/4" }, 1));
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "fade", 1 }, "Fade In",
                     NormalisableRange<float> (0.0f, 1.0f), 0.5f,
@@ -192,13 +192,13 @@ void WickProcessor::autoTrim()
 // ---------------------------------------------------------------- stutter
 StutterSettings WickProcessor::getSettings() const
 {
-    static constexpr int    reps[]  = { 2, 4, 8 };
+    static constexpr int    reps[]  = { 1, 2, 3, 4, 8 };
     static constexpr double fracs[] = { 0.125, 0.25, 0.5, 1.0 };
 
     auto get = [this] (const char* id) { return apvts.getRawParameterValue (id)->load(); };
 
     StutterSettings s;
-    s.repeats      = reps[jlimit (0, 2, (int) get ("repeats"))];
+    s.repeats      = reps[jlimit (0, 4, (int) get ("repeats"))];
     s.noteFraction = fracs[jlimit (0, 3, (int) get ("rate"))];
     s.fadeIn       = get ("fade");
     s.panMode      = jlimit (0, 2, (int) get ("panMode"));
