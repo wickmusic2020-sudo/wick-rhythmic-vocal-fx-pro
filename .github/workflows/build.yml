@@ -1,0 +1,65 @@
+name: Build VST3
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+          - os: macos-latest
+            name: macOS
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S wick-rhythmic-vocal-fx -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vst = Get-ChildItem -Path build -Recurse -Directory -Filter *.vst3 | Select-Object -First 1
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path $vst.FullName -DestinationPath "dist/Wick-Rhythmic-Vocal-FX-Windows-VST3.zip"
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          VST=$(find build -type d -name "*.vst3" | head -1)
+          codesign --force --deep -s - "$VST"
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent "$VST" "dist/Wick-Rhythmic-Vocal-FX-macOS-VST3.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wick-Rhythmic-Vocal-FX-${{ matrix.name }}
+          path: dist/*.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
