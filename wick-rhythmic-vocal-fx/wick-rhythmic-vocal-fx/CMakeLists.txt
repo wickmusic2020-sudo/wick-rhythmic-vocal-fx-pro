@@ -40,6 +40,8 @@ juce_add_plugin(WickRhythmicVocalFX
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD     FALSE)
 
+juce_add_binary_data(WickAssets SOURCES Source/assets/logo.png)
+
 target_sources(WickRhythmicVocalFX PRIVATE
     Source/StutterEngine.cpp
     Source/PluginProcessor.cpp
@@ -53,6 +55,7 @@ target_compile_definitions(WickRhythmicVocalFX PUBLIC
 
 target_link_libraries(WickRhythmicVocalFX
     PRIVATE
+        WickAssets
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC
