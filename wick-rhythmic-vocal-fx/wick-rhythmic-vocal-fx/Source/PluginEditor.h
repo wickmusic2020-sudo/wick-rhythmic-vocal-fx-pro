@@ -2,7 +2,7 @@
 #include "PluginProcessor.h"
 #include "WickLookAndFeel.h"
 
-// ---- Selector segmentado ligado a un parametro de tipo Choice
+// ---- Selector segmentado (pastilla) ligado a un parametro Choice
 class SegmentSelector : public juce::Component
 {
 public:
@@ -13,6 +13,18 @@ private:
     juce::StringArray labels;
     int index = 0;
     juce::ParameterAttachment attachment;
+};
+
+// ---- Boton redondo de captura (morado; rojo mientras graba)
+class CaptureButton : public juce::Component
+{
+public:
+    std::function<void()> onClick;
+    void setActive (bool a) { if (a != active) { active = a; repaint(); } }
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent& e) override { if (contains (e.getPosition()) && onClick) onClick(); }
+private:
+    bool active = false;
 };
 
 // ---- Forma de onda con seleccion arrastrable
@@ -32,7 +44,7 @@ private:
     float anchor = 0.0f;
 };
 
-// ---- Vista del patron (barras de repeticiones + palabra)
+// ---- Patron (barras de repeticiones + palabra)
 class PatternView : public juce::Component, private juce::Timer
 {
 public:
@@ -43,7 +55,7 @@ private:
     WickProcessor& proc;
 };
 
-// ---- Pad para arrastrar el audio al DAW
+// ---- Barra inferior para arrastrar el audio al DAW
 class DragPad : public juce::Component
 {
 public:
@@ -77,21 +89,23 @@ private:
     WaveformView waveform;
     PatternView  pattern;
     DragPad      dragPad;
+    CaptureButton captureBtn;
 
-    juce::TextButton captureBtn { "CAPTURE" }, previewBtn { "PREVIEW" }, saveBtn { "SAVE WAV" };
+    juce::TextButton previewBtn { "Preview" }, saveBtn { "Save WAV" };
 
     SegmentSelector repeatsSel, rateSel, panSel;
     juce::Slider fadeKnob, widthKnob;
-    juce::ToggleButton phoneBtn { "PHONE" }, chorusBtn { "CHORUS" }, backverbBtn { "BACKVERB" };
+    juce::ToggleButton phoneBtn { "Phone" }, chorusBtn { "Chorus" }, backverbBtn { "Backverb" };
 
     using SA = juce::AudioProcessorValueTreeState::SliderAttachment;
     using BA = juce::AudioProcessorValueTreeState::ButtonAttachment;
     std::unique_ptr<SA> fadeAtt, widthAtt;
     std::unique_ptr<BA> phoneAtt, chorusAtt, backverbAtt;
 
-    juce::Rectangle<int> rRepeats, rRate, rFade, rPan, rWidth, rFx;
-    bool wasCapturing = false;
+    juce::Image logoImage;
+    juce::Rectangle<int> rLeft, rCenter, rRight, rBottom, rDrag, rBpm;
     std::shared_ptr<juce::FileChooser> chooser;
+    bool wasCapturing = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WickEditor)
 };

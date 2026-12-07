@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "BinaryData.h"
 
 using namespace juce;
 
@@ -13,25 +14,20 @@ SegmentSelector::SegmentSelector (RangedAudioParameter& p, StringArray l)
 void SegmentSelector::paint (Graphics& g)
 {
     auto b = getLocalBounds().toFloat();
-    g.setColour (Theme::field);
-    g.fillRoundedRectangle (b, 9.0f);
-    g.setColour (Theme::edge);
-    g.drawRoundedRectangle (b.reduced (0.5f), 9.0f, 1.2f);
+    const float rad = b.getHeight() * 0.5f;
+    g.setColour (Theme::field.withAlpha (0.85f));
+    g.fillRoundedRectangle (b, rad);
+    g.setColour (Colours::white.withAlpha (0.10f));
+    g.drawRoundedRectangle (b.reduced (0.5f), rad, 1.0f);
 
     const float w = b.getWidth() / (float) labels.size();
     for (int i = 0; i < labels.size(); ++i)
     {
-        auto r = Rectangle<float> (b.getX() + (float) i * w, b.getY(), w, b.getHeight()).reduced (3.0f);
+        auto r = Rectangle<float> (b.getX() + (float) i * w, b.getY(), w, b.getHeight()).reduced (4.0f);
         const bool on = (i == index);
-        if (on)
-        {
-            g.setColour (Theme::accent.withAlpha (0.25f));
-            g.fillRoundedRectangle (r.expanded (1.5f), 8.0f);
-            g.setGradientFill (ColourGradient (Theme::accent, r.getX(), r.getY(), Theme::accent2, r.getRight(), r.getBottom(), false));
-            g.fillRoundedRectangle (r, 7.0f);
-        }
+        if (on) Theme::drawPill (g, r, true);
         g.setColour (on ? Colours::white : Theme::dim);
-        g.setFont (Theme::font (13.0f));
+        g.setFont (Theme::font (14.0f));
         g.drawText (labels[i], r, Justification::centred);
     }
 }
@@ -42,51 +38,65 @@ void SegmentSelector::mouseDown (const MouseEvent& e)
     attachment.setValueAsCompleteGesture ((float) i);
 }
 
+// ====================================================== CaptureButton
+void CaptureButton::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat().reduced (2.0f);
+    const auto base = active ? Theme::rec : Theme::accent;
+
+    g.setColour (base.withAlpha (0.35f));
+    g.fillEllipse (r.expanded (2.0f));
+    g.setGradientFill (ColourGradient (base.brighter (0.3f), r.getX(), r.getY(), base.darker (0.5f), r.getX(), r.getBottom(), false));
+    g.fillEllipse (r);
+    g.setColour (Colours::white.withAlpha (0.25f));
+    g.drawEllipse (r.reduced (0.5f), 1.0f);
+
+    g.setColour (Colours::white);
+    if (active)
+        g.fillRoundedRectangle (Rectangle<float> (9.0f, 9.0f).withCentre (r.getCentre()), 2.0f);
+    else
+        g.fillRoundedRectangle (Rectangle<float> (3.0f, 11.0f).withCentre (r.getCentre()), 1.5f);
+}
+
 // ====================================================== WaveformView
 WaveformView::WaveformView (WickProcessor& p) : proc (p) { startTimerHz (30); }
 
 float WaveformView::xToNorm (float x) const
 {
-    return jlimit (0.0f, 1.0f, (x - 10.0f) / (float) jmax (1, getWidth() - 20));
+    return jlimit (0.0f, 1.0f, x / (float) jmax (1, getWidth()));
 }
 
 void WaveformView::paint (Graphics& g)
 {
     auto b = getLocalBounds().toFloat();
-    g.setColour (Theme::field);
-    g.fillRoundedRectangle (b, 12.0f);
-
-    const bool rec = proc.isCapturing();
-    g.setColour (rec ? Theme::rec.withAlpha (0.8f) : Theme::edge);
-    g.drawRoundedRectangle (b.reduced (0.5f), 12.0f, rec ? 2.0f : 1.2f);
-
-    const int len = proc.getCapturedLength();
     const float midY = b.getCentreY();
+    const bool rec = proc.isCapturing();
+    const int len = proc.getCapturedLength();
 
-    g.setColour (Theme::edge);
-    g.drawHorizontalLine ((int) midY, b.getX() + 10.0f, b.getRight() - 10.0f);
+    g.setColour (Colours::white.withAlpha (0.07f));
+    g.fillRect (b.getX(), midY, b.getWidth(), 1.0f);
 
     if (len < 16)
     {
         g.setColour (rec ? Theme::rec : Theme::dim);
         g.setFont (Theme::font (14.0f));
-        g.drawText (rec ? "LISTENING...  PLAY YOUR VOCAL" : "PRESS CAPTURE, THEN PLAY YOUR VOCAL IN THE DAW",
+        g.drawText (rec ? "Listening...  play your vocal" : "Press the round button, then play your vocal in the DAW",
                     getLocalBounds(), Justification::centred);
         return;
     }
 
     const float selS = proc.getSelStart(), selE = proc.getSelEnd();
-    const int w = jmax (1, getWidth() - 20);
-    const float halfH = b.getHeight() * 0.5f - 14.0f;
+    const int w = jmax (1, getWidth());
+    const float halfH = b.getHeight() * 0.5f - 6.0f;
 
     {
         const SpinLock::ScopedLockType sl (proc.getCaptureLock());
         const auto& buf = proc.getCaptureBuffer();
         const int avail = jmin (len, buf.getNumSamples());
-        for (int x = 0; x < w; ++x)
+        for (int x = 0; x < w; x += 2)
         {
             const int s0 = (int) ((int64) x * avail / w);
-            const int s1 = jmax (s0 + 1, (int) ((int64) (x + 1) * avail / w));
+            const int s1 = jmax (s0 + 1, (int) ((int64) (x + 2) * avail / w));
             const int stride = jmax (1, (s1 - s0) / 24);
             float mx = 0.0f;
             for (int i = s0; i < s1 && i < avail; i += stride)
@@ -94,26 +104,28 @@ void WaveformView::paint (Graphics& g)
 
             const float xn = (float) x / (float) w;
             const bool inSel = xn >= selS && xn <= selE;
-            g.setColour (inSel ? Theme::accent : Theme::dim.withAlpha (0.45f));
+            g.setColour (inSel ? Theme::accent.brighter (0.2f) : Theme::accent.withAlpha (0.28f));
             const float hh = jmax (1.0f, jmin (1.0f, mx) * halfH);
-            g.fillRect (10.0f + (float) x, midY - hh, 1.0f, hh * 2.0f);
+            g.fillRect ((float) x, midY - hh, 1.4f, hh * 2.0f);
         }
     }
 
-    // seleccion + asas
-    const float xs = 10.0f + selS * (float) w, xe = 10.0f + selE * (float) w;
+    const float xs = selS * (float) w, xe = selE * (float) w;
     g.setColour (Theme::accent.withAlpha (0.10f));
-    g.fillRect (xs, b.getY() + 4.0f, xe - xs, b.getHeight() - 8.0f);
+    g.fillRect (xs, b.getY(), xe - xs, b.getHeight());
     for (float hx : { xs, xe })
     {
-        g.setColour (Theme::accent2);
-        g.fillRect (hx - 1.0f, b.getY() + 4.0f, 2.0f, b.getHeight() - 8.0f);
-        g.fillEllipse (hx - 5.0f, b.getY() + 3.0f, 10.0f, 10.0f);
+        g.setColour (Colours::white.withAlpha (0.9f));
+        g.fillRect (hx - 1.0f, b.getY(), 2.0f, b.getHeight());
+        g.setColour (Colours::white);
+        g.fillRoundedRectangle (hx - 3.5f, midY - 14.0f, 7.0f, 28.0f, 3.5f);
+        g.setColour (Theme::accent.withAlpha (0.8f));
+        g.fillEllipse (hx - 2.0f, midY - 2.0f, 4.0f, 4.0f);
     }
 
     g.setColour (Theme::dim);
-    g.setFont (Theme::font (11.0f, false));
-    g.drawText ("drag to select the word  -  double-click = auto trim", getLocalBounds().reduced (14, 6), Justification::bottomRight);
+    g.setFont (Theme::font (11.0f));
+    g.drawText ("drag to select the word  -  double-click = auto trim", getLocalBounds().reduced (6, 2), Justification::bottomRight);
 }
 
 void WaveformView::mouseDown (const MouseEvent& e)
@@ -121,7 +133,7 @@ void WaveformView::mouseDown (const MouseEvent& e)
     if (proc.getCapturedLength() < 16 || proc.isCapturing()) return;
     const float n = xToNorm (e.position.x);
     const float s = proc.getSelStart(), t = proc.getSelEnd();
-    const float thr = 14.0f / (float) jmax (1, getWidth() - 20);
+    const float thr = 14.0f / (float) jmax (1, getWidth());
     const float ds = std::abs (n - s), dt = std::abs (n - t);
 
     if (ds < thr && ds <= dt)      drag = Drag::start;
@@ -150,10 +162,8 @@ void WaveformView::mouseDoubleClick (const MouseEvent&)
 void PatternView::paint (Graphics& g)
 {
     auto b = getLocalBounds().toFloat();
-    g.setColour (Theme::field);
-    g.fillRoundedRectangle (b, 10.0f);
-    g.setColour (Theme::edge);
-    g.drawRoundedRectangle (b.reduced (0.5f), 10.0f, 1.2f);
+    g.setColour (Colours::white.withAlpha (0.07f));
+    g.fillRect (b.getX(), b.getBottom() - 1.0f, b.getWidth(), 1.0f);
 
     const auto s = proc.getSettings();
     const int step = StutterEngine::stepSamples (s);
@@ -161,31 +171,32 @@ void PatternView::paint (Graphics& g)
     float wordSteps = wordLen > 0 ? (float) wordLen / (float) step : 2.0f;
     wordSteps = jlimit (1.5f, 4.0f, wordSteps);
 
-    auto area = b.reduced (12.0f, 8.0f);
+    auto area = b.reduced (2.0f, 4.0f);
     const float unit = area.getWidth() / ((float) s.repeats + wordSteps);
 
     for (int i = 0; i < s.repeats; ++i)
     {
         const float gain = StutterEngine::repeatGain (i, s.repeats, s.fadeIn);
         const float pan  = StutterEngine::repeatPan (i, s.repeats, s.panMode, s.panWidth);
-        const float h = jmax (3.0f, (area.getHeight() - 8.0f) * gain);
-        Rectangle<float> r (area.getX() + (float) i * unit, area.getBottom() - 6.0f - h, unit * 0.82f, h);
-        g.setGradientFill (ColourGradient (Theme::accent2, r.getX(), r.getY(), Theme::accent, r.getX(), r.getBottom(), false));
-        g.fillRoundedRectangle (r, 3.0f);
+        const float h = jmax (4.0f, (area.getHeight() - 12.0f) * gain);
+        Rectangle<float> r (area.getX() + (float) i * unit, area.getBottom() - 8.0f - h, unit * 0.80f, h);
+        g.setColour (Theme::accent.withAlpha (0.25f));
+        g.fillRoundedRectangle (r.expanded (2.0f), 6.0f);
+        g.setGradientFill (ColourGradient (Theme::accent2, r.getX(), r.getY(), Theme::accentDeep, r.getX(), r.getBottom(), false));
+        g.fillRoundedRectangle (r, 4.0f);
 
-        // punto de pan
         const float px = r.getCentreX() + pan * (r.getWidth() * 0.5f - 3.0f);
         g.setColour (Colours::white.withAlpha (0.9f));
-        g.fillEllipse (px - 2.0f, area.getBottom() - 5.0f, 4.0f, 4.0f);
+        g.fillEllipse (px - 2.0f, area.getBottom() - 6.0f, 4.0f, 4.0f);
     }
 
-    Rectangle<float> w (area.getX() + (float) s.repeats * unit, area.getY() + 2.0f, wordSteps * unit - 2.0f, area.getHeight() - 8.0f);
-    g.setColour (Theme::accent.withAlpha (0.30f));
-    g.fillRoundedRectangle (w, 4.0f);
-    g.setColour (Theme::accent);
-    g.drawRoundedRectangle (w, 4.0f, 1.5f);
+    Rectangle<float> w (area.getX() + (float) s.repeats * unit, area.getY() + 2.0f, wordSteps * unit - 2.0f, area.getHeight() - 14.0f);
+    g.setColour (Theme::accent.withAlpha (0.18f));
+    g.fillRoundedRectangle (w, 6.0f);
+    g.setColour (Theme::accent.brighter (0.2f));
+    g.drawRoundedRectangle (w, 6.0f, 1.3f);
     g.setColour (Theme::text);
-    g.setFont (Theme::font (12.0f));
+    g.setFont (Theme::font (12.0f, true));
     g.drawText ("WORD", w.toNearestInt(), Justification::centred);
 }
 
@@ -193,16 +204,34 @@ void PatternView::paint (Graphics& g)
 void DragPad::paint (Graphics& g)
 {
     auto r = getLocalBounds().toFloat().reduced (1.0f);
-    g.setColour (Theme::accent.withAlpha (0.20f));
-    g.fillRoundedRectangle (r.expanded (2.0f), 14.0f);
-    g.setGradientFill (ColourGradient (Theme::accent, r.getX(), r.getY(), Theme::accent2, r.getRight(), r.getBottom(), false));
-    g.fillRoundedRectangle (r, 12.0f);
+    g.setGradientFill (ColourGradient (Theme::panelTop.withAlpha (0.85f), r.getX(), r.getY(),
+                                       Theme::panelBottom.withAlpha (0.92f), r.getX(), r.getBottom(), false));
+    g.fillRoundedRectangle (r, Theme::radius);
+    g.setColour (Colours::white.withAlpha (0.09f));
+    g.drawRoundedRectangle (r.reduced (0.5f), Theme::radius, 1.0f);
+
+    // acentos inclinados a los lados
+    for (int side = 0; side < 2; ++side)
+    {
+        auto mx = [&] (float x) { return side == 0 ? r.getX() + x : r.getRight() - x; };
+        Path p;
+        p.startNewSubPath (mx (8.0f),  r.getBottom() - 8.0f);
+        p.lineTo          (mx (64.0f), r.getY() + 8.0f);
+        p.lineTo          (mx (92.0f), r.getY() + 8.0f);
+        p.lineTo          (mx (36.0f), r.getBottom() - 8.0f);
+        p.closeSubPath();
+        g.setColour (Theme::accent.withAlpha (0.28f));
+        g.fillPath (p, AffineTransform::scale (1.0f, 1.0f));
+        g.setGradientFill (ColourGradient (Theme::accent2, r.getX(), r.getY(), Theme::accentDeep, r.getX(), r.getBottom(), false));
+        g.fillPath (p);
+    }
+
     g.setColour (Colours::white);
-    g.setFont (Theme::font (17.0f));
-    g.drawText ("DRAG TO DAW", r.toNearestInt().withTrimmedBottom (8), Justification::centred);
-    g.setColour (Colours::white.withAlpha (0.75f));
-    g.setFont (Theme::font (11.0f, false));
-    g.drawText ("drop it on a track or the playlist", r.toNearestInt().withTrimmedTop (30), Justification::centred);
+    g.setFont (Theme::font (18.0f, true).withExtraKerningFactor (0.12f));
+    g.drawText ("DRAG TO DAW", getLocalBounds().withTrimmedBottom (14), Justification::centred);
+    g.setColour (Theme::dim);
+    g.setFont (Theme::font (12.0f));
+    g.drawText ("drop the stutter on a track or the playlist", getLocalBounds().withTrimmedTop (30), Justification::centred);
 }
 
 void DragPad::mouseDrag (const MouseEvent& e)
@@ -219,39 +248,33 @@ void DragPad::mouseDrag (const MouseEvent& e)
 WickEditor::WickEditor (WickProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
       waveform (p), pattern (p), dragPad (p),
-      repeatsSel (*p.apvts.getParameter ("repeats"), StringArray { "2", "4", "8" }),
+      repeatsSel (*p.apvts.getParameter ("repeats"), StringArray { "1", "2", "3", "4", "8" }),
       rateSel    (*p.apvts.getParameter ("rate"),    StringArray { "1/32", "1/16", "1/8", "1/4" }),
-      panSel     (*p.apvts.getParameter ("panMode"), StringArray { "OFF", "PING", "RAMP" })
+      panSel     (*p.apvts.getParameter ("panMode"), StringArray { "Off", "Ping", "Ramp" })
 {
     setLookAndFeel (&laf);
-    setSize (820, 540);
+    logoImage = ImageCache::getFromMemory (BinaryData::logo_png, BinaryData::logo_pngSize);
+    setSize (1000, 610);
 
-    addAndMakeVisible (waveform);
-    addAndMakeVisible (pattern);
-    addAndMakeVisible (dragPad);
-    addAndMakeVisible (repeatsSel);
-    addAndMakeVisible (rateSel);
-    addAndMakeVisible (panSel);
+    for (auto* c : std::initializer_list<Component*> { &waveform, &pattern, &dragPad, &captureBtn,
+                                                       &repeatsSel, &rateSel, &panSel, &fadeKnob, &widthKnob,
+                                                       &phoneBtn, &chorusBtn, &backverbBtn, &previewBtn, &saveBtn })
+        addAndMakeVisible (*c);
 
     for (auto* k : { &fadeKnob, &widthKnob })
     {
         k->setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
-        k->setTextBoxStyle (Slider::TextBoxBelow, false, 70, 18);
+        k->setTextBoxStyle (Slider::TextBoxBelow, false, 80, 18);
         k->setRotaryParameters (MathConstants<float>::pi * 1.2f, MathConstants<float>::pi * 2.8f, true);
-        addAndMakeVisible (*k);
     }
     fadeAtt  = std::make_unique<SA> (p.apvts, "fade", fadeKnob);
     widthAtt = std::make_unique<SA> (p.apvts, "panWidth", widthKnob);
 
-    for (auto* t : { &phoneBtn, &chorusBtn, &backverbBtn }) addAndMakeVisible (*t);
     phoneAtt    = std::make_unique<BA> (p.apvts, "phone", phoneBtn);
     chorusAtt   = std::make_unique<BA> (p.apvts, "chorus", chorusBtn);
     backverbAtt = std::make_unique<BA> (p.apvts, "backverb", backverbBtn);
 
-    captureBtn.setColour (TextButton::buttonColourId, Theme::rec);
-    previewBtn.setColour (TextButton::buttonColourId, Theme::accent);
-    saveBtn.setColour (TextButton::buttonColourId, Theme::edge);
-    for (auto* b : { &captureBtn, &previewBtn, &saveBtn }) addAndMakeVisible (*b);
+    previewBtn.setComponentID ("filled");
 
     captureBtn.onClick = [this]
     {
@@ -276,10 +299,12 @@ void WickEditor::timerCallback()
         proc.autoTrim();   // al terminar de capturar, recorta silencios
     wasCapturing = cap;
 
-    captureBtn.setButtonText (cap ? "STOP" : "CAPTURE");
-    captureBtn.setColour (TextButton::buttonColourId, cap ? Theme::rec.brighter (0.3f) : Theme::rec.darker (0.3f));
-    previewBtn.setButtonText (proc.isPreviewing() ? "STOP" : "PREVIEW");
-    repaint (getLocalBounds().removeFromTop (70));
+    captureBtn.setActive (cap);
+    previewBtn.setButtonText (proc.isPreviewing() ? "Stop" : "Preview");
+
+    repaint (rBpm);
+    repaint (rLeft);
+    repaint (rCenter.withHeight (40));
 }
 
 void WickEditor::saveWav()
@@ -297,82 +322,133 @@ void WickEditor::saveWav()
 
 void WickEditor::paint (Graphics& g)
 {
-    auto b = getLocalBounds().toFloat();
-    g.setGradientFill (ColourGradient (Theme::bgTop, 0.0f, 0.0f, Theme::bgBottom, 0.0f, b.getBottom(), false));
-    g.fillAll();
+    const auto b = getLocalBounds().toFloat();
+    g.fillAll (Theme::bg);
 
-    // halo
-    g.setGradientFill (ColourGradient (Theme::accent.withAlpha (0.16f), b.getCentreX(), -40.0f, Colours::transparentBlack, b.getCentreX(), 260.0f, true));
-    g.fillRect (b);
+    // brillos iridiscentes de fondo (se ven a traves del cristal)
+    auto blob = [&] (float cx, float cy, float rad, Colour c)
+    {
+        g.setGradientFill (ColourGradient (c, cx, cy, c.withAlpha (0.0f), cx + rad, cy, true));
+        g.fillRect (b);
+    };
+    blob (110.0f,  30.0f, 520.0f, Theme::accent.withAlpha (0.42f));
+    blob (900.0f, 130.0f, 460.0f, Colour (0xff2f46ff).withAlpha (0.30f));
+    blob (520.0f, 650.0f, 560.0f, Colour (0xffb02cff).withAlpha (0.26f));
+    blob (990.0f, 600.0f, 380.0f, Colour (0xff00b4ff).withAlpha (0.14f));
+    blob (  0.0f, 430.0f, 300.0f, Colour (0xffff4f9a).withAlpha (0.12f));
 
-    // cabecera
-    g.setColour (Theme::accent2);
-    g.setFont (Theme::font (12.0f));
-    g.drawText ("W I C K   M U S I C", 28, 16, 300, 16, Justification::left);
-    g.setColour (Theme::text);
-    g.setFont (Theme::font (26.0f));
-    g.drawText ("RHYTHMIC VOCAL FX", 28, 32, 500, 32, Justification::left);
+    // ---------------- cabecera
+    {
+        if (logoImage.isValid())
+        {
+            g.setImageResamplingQuality (Graphics::highResamplingQuality);
+            g.drawImageWithin (logoImage, 24, 14, 140, 48, RectanglePlacement::xLeft | RectanglePlacement::yMid);
+        }
 
+        g.setColour (Colours::white.withAlpha (0.18f));
+        g.fillRect (186, 20, 1, 34);
+
+        g.setColour (Theme::text.withAlpha (0.9f));
+        g.setFont (Theme::font (16.0f).withExtraKerningFactor (0.16f));
+        g.drawText ("RHYTHMIC VOCAL FX", 208, 20, 400, 34, Justification::left);
+
+        auto pill = rBpm.toFloat();
+        g.setColour (Theme::field.withAlpha (0.7f));
+        g.fillRoundedRectangle (pill, pill.getHeight() * 0.5f);
+        g.setColour (Colours::white.withAlpha (0.14f));
+        g.drawRoundedRectangle (pill.reduced (0.5f), pill.getHeight() * 0.5f, 1.0f);
+        g.setColour (Theme::text);
+        g.setFont (Theme::font (16.0f));
+        g.drawText (String (proc.getHostBpm(), 1) + " BPM", rBpm, Justification::centred);
+    }
+
+    // ---------------- paneles
+    for (auto r : { rLeft, rCenter, rRight, rBottom })
+        Theme::drawPanel (g, r.toFloat());
+
+    auto headerLine = [&] (Rectangle<int> panel, int y)
+    {
+        g.setColour (Colours::black.withAlpha (0.35f));
+        g.fillRect (panel.getX(), y, panel.getWidth(), 1);
+        g.setColour (Colours::white.withAlpha (0.05f));
+        g.fillRect (panel.getX(), y + 1, panel.getWidth(), 1);
+    };
+    auto title = [&] (Rectangle<int> r, const String& t)
+    {
+        g.setColour (Theme::text);
+        g.setFont (Theme::font (15.0f));
+        g.drawText (t, r, Justification::centred);
+    };
+
+    // izquierda: Capture
+    headerLine (rLeft, rLeft.getY() + 36);
+    title (rLeft.withHeight (36), "Capture");
+    {
+        const bool cap = proc.isCapturing();
+        const int len = proc.getCapturedLength();
+        const double secs = len / jmax (1.0, proc.getCaptureSampleRate());
+
+        g.setColour (cap ? Theme::rec : Theme::text);
+        g.setFont (Theme::font (34.0f, true));
+        g.drawText (String (secs, 2) + " s", rLeft.getX(), rLeft.getY() + 60, rLeft.getWidth(), 44, Justification::centred);
+
+        g.setColour (cap ? Theme::rec : (len > 0 ? Theme::accent2 : Theme::dim));
+        g.setFont (Theme::font (12.0f).withExtraKerningFactor (0.2f));
+        g.drawText (cap ? "LISTENING" : (len > 0 ? "READY" : "IDLE"), rLeft.getX(), rLeft.getY() + 108, rLeft.getWidth(), 16, Justification::centred);
+    }
+
+    // centro: Word
+    headerLine (rCenter, rCenter.getY() + 36);
+    title (rCenter.withHeight (36), "Word");
+    {
+        const int sel = proc.getSelectedSamples();
+        g.setColour (Theme::dim);
+        g.setFont (Theme::font (13.0f));
+        g.drawText (sel > 0 ? String ((double) sel / proc.getCaptureSampleRate(), 2) + " s" : String ("-"),
+                    rCenter.withHeight (36).reduced (16, 0), Justification::centredRight);
+    }
+
+    // derecha: Effects + Pan
+    headerLine (rRight, rRight.getY() + 34);
+    title (rRight.withHeight (34), "Effects");
+    headerLine (rRight, rRight.getY() + 164);
+    title (Rectangle<int> (rRight.getX(), rRight.getY() + 165, rRight.getWidth(), 34), "Pan");
+
+    // abajo: etiquetas de controles
     g.setColour (Theme::dim);
-    g.setFont (Theme::font (13.0f));
-    g.drawText (String (proc.getHostBpm(), 1) + " BPM", getWidth() - 160, 24, 132, 20, Justification::right);
-
-    // etiquetas de seccion
-    g.setColour (Theme::dim);
-    g.setFont (Theme::font (11.0f));
-    auto label = [&] (Rectangle<int> r, const String& t) { g.drawText (t, r.getX(), r.getY() - 18, r.getWidth(), 14, Justification::centred); };
-    label (rRepeats, "REPEATS");
-    label (rRate, "RATE");
-    label (rFade, "FADE IN");
-    label (rPan, "PAN");
-    label (rWidth, "WIDTH");
-    label (rFx, "FX");
+    g.setFont (Theme::font (12.0f).withExtraKerningFactor (0.2f));
+    auto cap = [&] (Rectangle<int> r, const String& t) { g.drawText (t, r.getX(), rBottom.getY() + 14, r.getWidth(), 16, Justification::centred); };
+    cap (repeatsSel.getBounds(), "REPEATS");
+    cap (rateSel.getBounds(),    "RATE");
+    cap (fadeKnob.getBounds(),   "FADE IN");
+    cap (widthKnob.getBounds(),  "PAN WIDTH");
 }
 
 void WickEditor::resized()
 {
-    auto area = getLocalBounds().reduced (28, 0);
-    area.removeFromTop (78);
+    rLeft   = { 18,  76, 200, 280 };
+    rCenter = { 228, 76, 554, 280 };
+    rRight  = { 792, 76, 190, 280 };
+    rBottom = { 18, 366, 964, 150 };
+    rDrag   = { 18, 526, 964,  64 };
+    rBpm    = { getWidth() - 24 - 150, 19, 150, 36 };
 
-    waveform.setBounds (area.removeFromTop (160));
-    area.removeFromTop (10);
-    pattern.setBounds (area.removeFromTop (54));
-    area.removeFromTop (14);
+    captureBtn.setBounds (rLeft.getX() + 10, rLeft.getY() + 4, 28, 28);
+    previewBtn.setBounds (rLeft.getX() + 16, rLeft.getY() + 146, 168, 44);
+    saveBtn.setBounds    (rLeft.getX() + 16, rLeft.getY() + 196, 168, 44);
 
-    auto row = area.removeFromTop (56);
-    captureBtn.setBounds (row.removeFromLeft (150));
-    row.removeFromLeft (12);
-    previewBtn.setBounds (row.removeFromLeft (130));
-    row.removeFromLeft (12);
-    saveBtn.setBounds (row.removeFromLeft (110));
-    dragPad.setBounds (row.removeFromRight (250));
+    waveform.setBounds (rCenter.getX() + 12, rCenter.getY() + 46, rCenter.getWidth() - 24, 150);
+    pattern.setBounds  (rCenter.getX() + 12, rCenter.getY() + 204, rCenter.getWidth() - 24, 66);
 
-    area.removeFromTop (34);
-    auto ctl = area.removeFromTop (110);
+    phoneBtn.setBounds    (rRight.getX() + 12, rRight.getY() + 40,  166, 36);
+    chorusBtn.setBounds   (rRight.getX() + 12, rRight.getY() + 80,  166, 36);
+    backverbBtn.setBounds (rRight.getX() + 12, rRight.getY() + 120, 166, 36);
+    panSel.setBounds      (rRight.getX() + 16, rRight.getY() + 210, 158, 36);
 
-    rRepeats = ctl.removeFromLeft (120).withHeight (40).withY (ctl.getY() + 10);
-    ctl.removeFromLeft (14);
-    rRate = ctl.removeFromLeft (190).withHeight (40).withY (ctl.getY() + 10);
-    ctl.removeFromLeft (14);
-    rFade = ctl.removeFromLeft (92);
-    ctl.removeFromLeft (14);
-    rPan = ctl.removeFromLeft (150).withHeight (40).withY (ctl.getY() + 10);
-    ctl.removeFromLeft (14);
-    rWidth = ctl.removeFromLeft (92);
-    ctl.removeFromLeft (14);
-    rFx = ctl;
+    repeatsSel.setBounds (rBottom.getX() + 28,  rBottom.getY() + 56, 270, 46);
+    rateSel.setBounds    (rBottom.getX() + 326, rBottom.getY() + 56, 290, 46);
+    fadeKnob.setBounds   (rBottom.getX() + 644, rBottom.getY() + 28, 130, 116);
+    widthKnob.setBounds  (rBottom.getX() + 802, rBottom.getY() + 28, 130, 116);
 
-    repeatsSel.setBounds (rRepeats);
-    rateSel.setBounds (rRate);
-    panSel.setBounds (rPan);
-    fadeKnob.setBounds (rFade);
-    widthKnob.setBounds (rWidth);
-
-    auto fx = rFx;
-    const int bh = 32;
-    phoneBtn.setBounds (fx.removeFromTop (bh));
-    fx.removeFromTop (6);
-    chorusBtn.setBounds (fx.removeFromTop (bh));
-    fx.removeFromTop (6);
-    backverbBtn.setBounds (fx.removeFromTop (bh));
+    dragPad.setBounds (rDrag);
 }
