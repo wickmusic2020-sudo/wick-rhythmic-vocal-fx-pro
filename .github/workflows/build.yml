@@ -24,11 +24,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-            - name: Configure
+      - name: Configure
         shell: bash
         run: |
-          SRC=$(dirname "$(find . -name CMakeLists.txt -not -path './build/*' | head -1)")
-          echo "Proyecto encontrado en: $SRC"
+          CML=$(find . -name CMakeLists.txt -not -path './build/*' | head -1)
+          echo "CMakeLists encontrado en: $CML"
+          SRC=$(dirname "$CML")
           cmake -S "$SRC" -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
@@ -54,16 +55,3 @@ jobs:
         with:
           name: Wick-Rhythmic-Vocal-FX-${{ matrix.name }}
           path: dist/*.zip
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*.zip
